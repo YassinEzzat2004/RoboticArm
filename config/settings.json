@@ -1,0 +1,31 @@
+{
+  "roi": {
+    "center": [
+      303,
+      166
+    ],
+    "radius": 60
+  },
+  "detection": {
+    "confidence": 0.5,
+    "target_class": "spoon",
+    "camera_index": 2,
+    "model_weights": "yolov8n.pt"
+  },
+  "display": {
+    "window_name": "YOLO Body Detector",
+    "show_all_detections": true
+  },
+  "serial": {
+    "enabled": true,
+    "port": "COM15",
+    "baud": 115200
+  },
+  "servo": {
+    "yaw_offset": 0.0,
+    "pitch_offset": 30
+  },
+  "tracker": {
+    "max_missed_frames": 8
+  }
+}

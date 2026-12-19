@@ -1,1 +1,3 @@
 .vscode
+vision/yolov8n.pt
+vision/__pycache__
