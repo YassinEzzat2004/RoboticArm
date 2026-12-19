@@ -11,6 +11,7 @@ import sys
 from typing import Dict, List, Tuple
 
 import cv2
+import torch
 from ultralytics import YOLO
 
 # Allow running both as `python vision/detector.py` and `python -m vision.detector`
@@ -37,11 +38,35 @@ def resolve_target_class_id(model: YOLO, target_class: str) -> int:
     return target_id
 
 
+def resolve_y_ratio(target_class: str, person_y_ratio: float) -> float:
+    """Use upper-body ratio for 'person' and box center (0.5) for all other classes."""
+    return person_y_ratio if target_class == "person" else 0.5
+
+
+def resolve_aim_y(
+    y1: int,
+    y2: int,
+    target_class: str,
+    person_y_ratio: float,
+    top_margin_px: int = 25,
+) -> int:
+    """
+    Compute the vertical aim coordinate. For 'person', if the bounding box top
+    touches the upper edge of the image (y1 <= top_margin_px), aim at y=0 so
+    the pitch servo tilts higher until the top of the box clears the edge.
+    """
+    if target_class == "person" and y1 <= top_margin_px:
+        return 0
+    y_ratio = resolve_y_ratio(target_class, person_y_ratio)
+    return y1 + int((y2 - y1) * y_ratio)
+
+
 def extract_detections(
     results,
     target_class: str,
     roi_center: Tuple[int, int],
     roi_radius: int,
+    person_y_ratio: float = 0.2,
 ) -> List[Dict]:
     """Convert YOLO boxes into structured detection dictionaries."""
     detections: List[Dict] = []
@@ -49,7 +74,7 @@ def extract_detections(
         x1, y1, x2, y2 = map(int, box.xyxy[0])
         conf = float(box.conf[0])
         cx = (x1 + x2) // 2
-        cy = (y1 + y2) // 2
+        cy = resolve_aim_y(y1, y2, target_class, person_y_ratio)
         err_x, err_y = compute_error(roi_center, (cx, cy))
         dist = euclidean_distance((cx, cy), roi_center)
         angle, direction = compute_direction(roi_center, (cx, cy), roi_radius)
@@ -71,17 +96,25 @@ def extract_detections(
 
 def run(cfg: AppConfig) -> None:
     """Run the webcam detection, overlay, and ESP32 serial feed loop."""
-    print(f"[INFO] Loading YOLO model: {cfg.detection.model_weights}")
+    use_cuda = torch.cuda.is_available()
+    print(
+        f"[INFO] Loading YOLO model: {cfg.detection.model_weights} "
+        f"(device={'cuda' if use_cuda else 'cpu'}, imgsz={cfg.detection.imgsz})"
+    )
     model = YOLO(cfg.detection.model_weights)
     target_id = resolve_target_class_id(model, cfg.detection.target_class)
 
-    print(f"[INFO] Tracking class: '{cfg.detection.target_class}' (id={target_id})")
+    y_ratio = resolve_y_ratio(cfg.detection.target_class, cfg.detection.person_y_ratio)
+    print(f"[INFO] Tracking class: '{cfg.detection.target_class}' (id={target_id}, y_ratio={y_ratio})")
     print(f"[INFO] ROI radius={cfg.roi.radius}px")
     print("[INFO] Controls: Left-click = set ROI center | 'r' = reset | 's' = save | 'q' = quit\n")
 
     cap = cv2.VideoCapture(cfg.detection.camera_index)
     if not cap.isOpened():
         raise RuntimeError(f"Cannot open camera at index {cfg.detection.camera_index}.")
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg.detection.frame_width)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg.detection.frame_height)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
     bridge = SerialBridge(
         cfg.serial.enabled,
@@ -120,6 +153,9 @@ def run(cfg: AppConfig) -> None:
                 frame,
                 conf=cfg.detection.confidence,
                 classes=[target_id],
+                imgsz=cfg.detection.imgsz,
+                half=use_cuda,
+                max_det=5,
                 verbose=False,
             )[0]
 
@@ -128,6 +164,7 @@ def run(cfg: AppConfig) -> None:
                 cfg.detection.target_class,
                 roi_center,
                 cfg.roi.radius,
+                cfg.detection.person_y_ratio,
             )
             best = min(detections, key=lambda d: d["distance"]) if detections else None
 

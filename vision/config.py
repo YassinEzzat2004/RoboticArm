@@ -21,6 +21,10 @@ class DetectionConfig:
     target_class: str
     camera_index: int
     model_weights: str
+    imgsz: int
+    person_y_ratio: float
+    frame_width: int
+    frame_height: int
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,10 @@ def load_config(path: Path = DEFAULT_SETTINGS_PATH) -> AppConfig:
             target_class=str(data["detection"]["target_class"]),
             camera_index=int(data["detection"]["camera_index"]),
             model_weights=str(data["detection"]["model_weights"]),
+            imgsz=int(data["detection"].get("imgsz", 320)),
+            person_y_ratio=float(data["detection"].get("person_y_ratio", 0.2)),
+            frame_width=int(data["detection"].get("frame_width", 640)),
+            frame_height=int(data["detection"].get("frame_height", 480)),
         ),
         display=DisplayConfig(
             window_name=str(data["display"]["window_name"]),

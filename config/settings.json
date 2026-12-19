@@ -8,9 +8,13 @@
   },
   "detection": {
     "confidence": 0.5,
-    "target_class": "spoon",
+    "target_class": "person",
     "camera_index": 2,
-    "model_weights": "yolov8n.pt"
+    "model_weights": "yolov8n.pt",
+    "imgsz": 320,
+    "person_y_ratio": 0.2,
+    "frame_width": 640,
+    "frame_height": 480
   },
   "display": {
     "window_name": "YOLO Body Detector",

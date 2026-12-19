@@ -57,6 +57,20 @@ int prevErrX = 0;
 int prevErrY = 0;
 bool hasPrevErr = false;
 
+// ── Searching Phase Configuration (180-degree pan-tilt sweep on NO_DETECT) ──
+const float SEARCH_YAW_MIN     =   5.0f;
+const float SEARCH_YAW_MAX     = 175.0f;
+const float SEARCH_PITCH_MIN   =  70.0f;
+const float SEARCH_PITCH_MAX   = 140.0f;
+const float SEARCH_YAW_STEP    =   1.2f;  // degrees per search tick
+const float SEARCH_PITCH_STEP  =  15.0f;  // pitch step at each yaw turnaround
+const unsigned long SEARCH_INTERVAL_MS = 25;
+
+bool isSearching = false;
+int searchYawDir = 1;
+int searchPitchDir = 1;
+unsigned long lastSearchMs = 0;
+
 String serialBuffer = "";
 unsigned long lastPacketMs = 0;
 
@@ -139,6 +153,36 @@ void centerServos(float yawOffset = 0.0f, float pitchOffset = 0.0f) {
   writeServoAngle(PITCH_PIN, PITCH_CHANNEL, pitchAngle);
 }
 
+void updateSearchSweep() {
+  unsigned long now = millis();
+  if (now - lastSearchMs < SEARCH_INTERVAL_MS) {
+    return;
+  }
+  lastSearchMs = now;
+
+  yawAngle += searchYawDir * SEARCH_YAW_STEP;
+  if (yawAngle >= SEARCH_YAW_MAX) {
+    yawAngle = SEARCH_YAW_MAX;
+    searchYawDir = -1;
+    pitchAngle += searchPitchDir * SEARCH_PITCH_STEP;
+  } else if (yawAngle <= SEARCH_YAW_MIN) {
+    yawAngle = SEARCH_YAW_MIN;
+    searchYawDir = 1;
+    pitchAngle += searchPitchDir * SEARCH_PITCH_STEP;
+  }
+
+  if (pitchAngle >= SEARCH_PITCH_MAX) {
+    pitchAngle = SEARCH_PITCH_MAX;
+    searchPitchDir = -1;
+  } else if (pitchAngle <= SEARCH_PITCH_MIN) {
+    pitchAngle = SEARCH_PITCH_MIN;
+    searchPitchDir = 1;
+  }
+
+  writeServoAngle(YAW_PIN, YAW_CHANNEL, yawAngle);
+  writeServoAngle(PITCH_PIN, PITCH_CHANNEL, pitchAngle);
+}
+
 void processLine(String line) {
   line.trim();
   if (line.length() == 0) {
@@ -146,6 +190,7 @@ void processLine(String line) {
   }
 
   if (line == "CENTER") {
+    isSearching = false;
     setLaser(false);
     resetErrorHistory();
     centerServos(0.0f, 0.0f);
@@ -160,6 +205,7 @@ void processLine(String line) {
     if (firstComma > 0 && secondComma > firstComma) {
       float yawOffset   = line.substring(firstComma + 1, secondComma).toFloat();
       float pitchOffset = line.substring(secondComma + 1).toFloat();
+      isSearching = false;
       setLaser(false);
       resetErrorHistory();
       centerServos(yawOffset, pitchOffset);
@@ -170,14 +216,16 @@ void processLine(String line) {
 
   if (line == "HOLD") {
     // Brief missed-frame grace period -> pause servos without resetting laser
+    isSearching = false;
     lastPacketMs = millis();
     return;
   }
 
   if (line == "NO_DETECT") {
-    // No object targeted -> keep laser OFF
+    // No object targeted -> keep laser OFF and enter searching sweep
     setLaser(false);
     resetErrorHistory();
+    isSearching = true;
     lastPacketMs = millis();
     return;
   }
@@ -193,6 +241,7 @@ void processLine(String line) {
       int errY   = line.substring(secondComma + 1, thirdComma).toInt();
       int inZone = line.substring(thirdComma + 1).toInt();
 
+      isSearching = false;
       lastPacketMs = millis();
 
       updateServos(errX, errY, inZone == 1);
@@ -228,8 +277,11 @@ void loop() {
     }
   }
 
-  // Safety watchdog: turn laser OFF if no valid packet arrives recently
+  // Safety watchdog: stop searching and turn laser OFF if Python disconnects
   if (millis() - lastPacketMs > WATCHDOG_TIMEOUT_MS) {
+    isSearching = false;
     setLaser(false);
+  } else if (isSearching) {
+    updateSearchSweep();
   }
 }
