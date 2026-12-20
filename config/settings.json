@@ -1,0 +1,55 @@
+{
+  "roi": {
+    "center": [
+      303,
+      166
+    ],
+    "radius": 60
+  },
+  "detection": {
+    "confidence": 0.5,
+    "target_class": "person",
+    "camera_index": 2,
+    "model_weights": "yolov8n.pt",
+    "imgsz": 320,
+    "person_y_ratio": 0.2,
+    "frame_width": 640,
+    "frame_height": 480
+  },
+  "display": {
+    "window_name": "YOLO Body Detector",
+    "show_all_detections": true
+  },
+  "serial": {
+    "enabled": true,
+    "port": "COM15",
+    "baud": 115200
+  },
+  "servo": {
+    "yaw_offset": 0.0,
+    "pitch_offset": 30
+  },
+  "tracker": {
+    "max_missed_frames": 8
+  },
+  "server": {
+    "service_id": "robotic_arm",
+    "host": "0.0.0.0",
+    "http_port": 5000,
+    "discovery_port": 37020,
+    "supported_objects": [
+      "person",
+      "handbag",
+      "bottle",
+      "cup",
+      "spoon",
+      "chair",
+      "mouse",
+      "remote",
+      "cell phone",
+      "book",
+      "clock",
+      "scissors"
+    ]
+  }
+}

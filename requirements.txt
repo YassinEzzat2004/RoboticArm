@@ -3,5 +3,8 @@ ultralytics>=8.0.0
 opencv-python>=4.8.0
 numpy>=1.24.0
 
-# Optional: enable for Arduino serial communication
-# pyserial>=3.5
+# Serial communication with ESP32 / Arduino
+pyserial>=3.5
+
+# HTTP API & UDP discovery server
+flask>=3.0.0
