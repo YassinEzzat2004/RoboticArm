@@ -1,3 +1,4 @@
 .vscode
 vision/__pycache__
 yolov8n.pt
+__pycache__

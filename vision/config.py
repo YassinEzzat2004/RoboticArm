@@ -52,6 +52,15 @@ class TrackerConfig:
 
 
 @dataclass(frozen=True)
+class ServerConfig:
+    service_id: str
+    host: str
+    http_port: int
+    discovery_port: int
+    supported_objects: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class AppConfig:
     roi: RoiConfig
     detection: DetectionConfig
@@ -59,6 +68,7 @@ class AppConfig:
     serial: SerialConfig
     servo: ServoConfig
     tracker: TrackerConfig
+    server: ServerConfig
 
 
 def save_roi_center(
@@ -80,6 +90,11 @@ def load_config(path: Path = DEFAULT_SETTINGS_PATH) -> AppConfig:
 
     raw_servo = data.get("servo", {})
     raw_tracker = data.get("tracker", {})
+    raw_server = data.get("server", {})
+    default_objects = (
+        "person", "handbag", "bottle", "cup", "spoon", "chair",
+        "mouse", "remote", "cell phone", "book", "clock", "scissors",
+    )
 
     return AppConfig(
         roi=RoiConfig(
@@ -111,5 +126,15 @@ def load_config(path: Path = DEFAULT_SETTINGS_PATH) -> AppConfig:
         ),
         tracker=TrackerConfig(
             max_missed_frames=int(raw_tracker.get("max_missed_frames", 8)),
+        ),
+        server=ServerConfig(
+            service_id=str(raw_server.get("service_id", "robotic_arm")),
+            host=str(raw_server.get("host", "0.0.0.0")),
+            http_port=int(raw_server.get("http_port", 5000)),
+            discovery_port=int(raw_server.get("discovery_port", 37020)),
+            supported_objects=tuple(
+                str(obj).strip().lower()
+                for obj in raw_server.get("supported_objects", default_objects)
+            ),
         ),
     )

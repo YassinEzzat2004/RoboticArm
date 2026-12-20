@@ -8,7 +8,8 @@ Run from the repository root with either:
 
 from pathlib import Path
 import sys
-from typing import Dict, List, Tuple
+import threading
+from typing import Dict, List, Optional, Tuple
 
 import cv2
 import torch
@@ -94,7 +95,31 @@ def extract_detections(
     return detections
 
 
-def run(cfg: AppConfig) -> None:
+class TargetState:
+    """Thread-safe holder for the active YOLO target class."""
+
+    def __init__(self, initial_class: str) -> None:
+        self._lock = threading.Lock()
+        self._target_class = initial_class
+
+    def get(self) -> str:
+        with self._lock:
+            return self._target_class
+
+    def set(self, target_class: str) -> bool:
+        """Update the active target class. Returns True if it changed."""
+        with self._lock:
+            if self._target_class == target_class:
+                return False
+            self._target_class = target_class
+            return True
+
+
+def run(
+    cfg: AppConfig,
+    stop_event: Optional[threading.Event] = None,
+    target_state: Optional[TargetState] = None,
+) -> None:
     """Run the webcam detection, overlay, and ESP32 serial feed loop."""
     use_cuda = torch.cuda.is_available()
     print(
@@ -102,10 +127,11 @@ def run(cfg: AppConfig) -> None:
         f"(device={'cuda' if use_cuda else 'cpu'}, imgsz={cfg.detection.imgsz})"
     )
     model = YOLO(cfg.detection.model_weights)
-    target_id = resolve_target_class_id(model, cfg.detection.target_class)
+    current_class = target_state.get() if target_state is not None else cfg.detection.target_class
+    target_id = resolve_target_class_id(model, current_class)
 
-    y_ratio = resolve_y_ratio(cfg.detection.target_class, cfg.detection.person_y_ratio)
-    print(f"[INFO] Tracking class: '{cfg.detection.target_class}' (id={target_id}, y_ratio={y_ratio})")
+    y_ratio = resolve_y_ratio(current_class, cfg.detection.person_y_ratio)
+    print(f"[INFO] Tracking class: '{current_class}' (id={target_id}, y_ratio={y_ratio})")
     print(f"[INFO] ROI radius={cfg.roi.radius}px")
     print("[INFO] Controls: Left-click = set ROI center | 'r' = reset | 's' = save | 'q' = quit\n")
 
@@ -136,7 +162,16 @@ def run(cfg: AppConfig) -> None:
     cv2.setMouseCallback(cfg.display.window_name, on_mouse)
 
     try:
-        while True:
+        while stop_event is None or not stop_event.is_set():
+            if target_state is not None:
+                requested_class = target_state.get()
+                if requested_class != current_class:
+                    target_id = resolve_target_class_id(model, requested_class)
+                    current_class = requested_class
+                    missed_frames = 0
+                    bridge.send("NO_DETECT")
+                    print(f"[INFO] Switched tracking target to: '{current_class}' (id={target_id})")
+
             ret, frame = cap.read()
             if not ret:
                 print("[WARN] Empty frame — retrying...")
@@ -161,7 +196,7 @@ def run(cfg: AppConfig) -> None:
 
             detections = extract_detections(
                 results,
-                cfg.detection.target_class,
+                current_class,
                 roi_center,
                 cfg.roi.radius,
                 cfg.detection.person_y_ratio,
@@ -174,7 +209,7 @@ def run(cfg: AppConfig) -> None:
                 best,
                 roi_center,
                 cfg.roi.radius,
-                cfg.detection.target_class,
+                current_class,
                 cfg.display.show_all_detections,
             )
 

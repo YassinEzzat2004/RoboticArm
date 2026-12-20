@@ -31,5 +31,25 @@
   },
   "tracker": {
     "max_missed_frames": 8
+  },
+  "server": {
+    "service_id": "robotic_arm",
+    "host": "0.0.0.0",
+    "http_port": 5000,
+    "discovery_port": 37020,
+    "supported_objects": [
+      "person",
+      "handbag",
+      "bottle",
+      "cup",
+      "spoon",
+      "chair",
+      "mouse",
+      "remote",
+      "cell phone",
+      "book",
+      "clock",
+      "scissors"
+    ]
   }
 }

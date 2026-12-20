@@ -7,6 +7,20 @@ circular Region of Interest (ROI) and live error-signal streaming to an ESP32.
 
 ## Running
 
+### Integrated Server + Vision (Recommended)
+
+```powershell
+python main.py
+```
+
+Starts UDP discovery (`37020`), the Flask HTTP API (`5000`), and the main-thread vision loop:
+- `GET /` — Server health & service identity (`"service": "robotic_arm"`)
+- `GET /status` — Current mission state (`running`, `object`, `error`)
+- `POST /start` — Body `{"object": "<label>"}` (starts tracking, or switches target live if already running)
+- `POST /stop` — Stops tracking, releases the camera, and sends `NO_DETECT` (laser OFF)
+
+### Standalone Vision Only
+
 ```powershell
 python vision/detector.py
 ```
@@ -40,6 +54,11 @@ python vision/detector.py
 | `servo.yaw_offset` | `0.0` | Startup displacement from `90°` for yaw servo |
 | `servo.pitch_offset` | `0.0` | Startup displacement from `90°` for pitch servo |
 | `tracker.max_missed_frames` | `8` | Frames to `HOLD` before sending `NO_DETECT` (starts search sweep) |
+| `server.service_id` | `"robotic_arm"` | Service identifier checked during UDP discovery & `GET /` |
+| `server.host` | `"0.0.0.0"` | HTTP server bind address |
+| `server.http_port` | `5000` | Flask HTTP API port |
+| `server.discovery_port` | `37020` | UDP broadcast discovery port |
+| `server.supported_objects` | `[...]` | Allowed target labels accepted by `POST /start` |
 
 ---
 

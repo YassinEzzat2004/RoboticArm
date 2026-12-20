@@ -111,6 +111,7 @@ activates the laser only when the target is locked inside the ROI zone.
 | Object detection | YOLOv8n (Ultralytics, `imgsz=320`) |
 | Dataset | COCO (80 classes) + optional custom-trained weights |
 | Vision pipeline | Python · OpenCV · PyTorch |
+| API & discovery | Flask (HTTP `:5000`) · UDP discovery (`:37020`) |
 | Serial communication | PySerial (`115200` baud) |
 | Embedded control | ESP32 Arduino C++ (built-in LEDC PWM, no external servo lib) |
 | Mobile app | Flutter (`flutter/`) |
@@ -122,14 +123,16 @@ activates the laser only when the target is locked inside the ROI zone.
 ```
 RoboticArm/
 │
-├── vision/                   # PC-side Python vision & serial feed
+├── main.py                   # Single entry point (HTTP API, UDP discovery & vision loop)
+├── vision/                   # PC-side Python vision, server & serial feed
 │   ├── __init__.py
 │   ├── config.py             # Loads/saves config/settings.json
-│   ├── detector.py           # Main YOLO detection, ROI & serial loop
+│   ├── detector.py           # YOLO detection, ROI, dynamic target & serial loop
 │   ├── geometry.py           # Distance, error, and direction math
 │   ├── overlay.py            # OpenCV bounding box, ROI & HUD rendering
 │   ├── serial_bridge.py      # PySerial connection & command formatting
-│   └── README.md             # Vision pipeline setup & serial protocol
+│   ├── server.py             # Flask HTTP API, UDP discovery & MissionManager
+│   └── README.md             # Vision pipeline setup, API & serial protocol
 │
 ├── controller/               # Embedded firmware
 │   └── controller.ino        # ESP32 2-axis LEDC servo, search & laser controller
@@ -154,9 +157,11 @@ tuning controls, and serial protocol specification.
 # Install Python dependencies
 pip install -r requirements.txt
 
-# Run the detector
-python vision/detector.py
+# Run the integrated server + vision system
+python main.py
 ```
+
+`main.py` starts UDP discovery (`37020`), the HTTP API (`5000`), and waits for `POST /start` (`{"object": "<label>"}`) from the app. Calling `POST /start` again with a different `object` switches the tracked target live, and `POST /stop` stops tracking and turns the laser off. For standalone local testing without the server, you can still run `python vision/detector.py`.
 
 Flash [`controller/controller.ino`](controller/controller.ino) to the ESP32 via
 Arduino IDE (`115200` baud). No external servo library is required.
@@ -171,6 +176,7 @@ Arduino IDE (`115200` baud). No external servo library is required.
 - [x] Configurable `90°` servo home offsets (`yaw_offset`, `pitch_offset`)
 - [x] Upper-body person targeting + top-edge auto tilt-up
 - [x] Missed-frame grace period (`HOLD`) + 180° pan-tilt searching sweep
+- [x] Integrated Flask HTTP API (`GET /`, `GET /status`, `POST /start`, `POST /stop`) & UDP auto-discovery (`37020`)
 - [ ] Mobile app integration (`flutter/`)
 - [ ] Custom model training for non-COCO targets
 - [ ] Projectile / bead launcher extension
