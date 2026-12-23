@@ -10,24 +10,24 @@
  *   - D19 (GPIO 19) : Pitch servo (up / down)
  *   - D23 (GPIO 23) : Laser module (LOW = ON for PNP transistor, HIGH = OFF)
  *
- * Uses built-in ESP32 LEDC PWM (no external servo library required).
- * Compatible with both ESP32 Arduino Core 2.x and 3.x.
+ * Uses the ESP32Servo library for 50 Hz servo PWM control.
  */
 
 #include <Arduino.h>
+#include <ESP32Servo.h>
 
 // ── Pin Definitions ──────────────────────────────────────────────────────────
 const int YAW_PIN   = 18;  // D18
 const int PITCH_PIN = 19;  // D19
 const int LASER_PIN = 23;  // D23
 
-// ── LEDC PWM Configuration (50 Hz standard servo signal, 16-bit resolution) ──
-const int SERVO_FREQ_HZ  = 50;
-const int SERVO_RES_BITS = 16;
-const int YAW_CHANNEL    = 0;
-const int PITCH_CHANNEL  = 1;
-const float SERVO_MIN_US = 500.0f;
-const float SERVO_MAX_US = 2400.0f;
+// ── Servo Pulse Configuration (50 Hz standard servo signal) ───────────────────
+const int SERVO_FREQ_HZ = 50;
+const int SERVO_MIN_US  = 500;
+const int SERVO_MAX_US  = 2400;
+
+Servo yawServo;
+Servo pitchServo;
 
 // ── Serial Configuration ─────────────────────────────────────────────────────
 const long SERIAL_BAUD = 115200;
@@ -84,28 +84,9 @@ float clampFloat(float val, float minVal, float maxVal) {
   return val;
 }
 
-uint32_t angleToDuty(float angle) {
+void writeServoAngle(Servo &servo, float angle) {
   float clamped = clampFloat(angle, 0.0f, 180.0f);
-  float pulseUs = SERVO_MIN_US + (clamped / 180.0f) * (SERVO_MAX_US - SERVO_MIN_US);
-  return (uint32_t)((pulseUs / 20000.0f) * 65535.0f);
-}
-
-void attachServoPin(int pin, int channel) {
-#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcAttach(pin, SERVO_FREQ_HZ, SERVO_RES_BITS);
-#else
-  ledcSetup(channel, SERVO_FREQ_HZ, SERVO_RES_BITS);
-  ledcAttachPin(pin, channel);
-#endif
-}
-
-void writeServoAngle(int pin, int channel, float angle) {
-  uint32_t duty = angleToDuty(angle);
-#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcWrite(pin, duty);
-#else
-  ledcWrite(channel, duty);
-#endif
+  servo.write((int)roundf(clamped));
 }
 
 float computeAxisStep(int err, int prevErr, bool useDeriv, float kp, float kd, bool inZone) {
@@ -136,8 +117,8 @@ void updateServos(int errX, int errY, bool inZone) {
   yawAngle   = clampFloat(yawAngle + stepYaw, YAW_MIN, YAW_MAX);
   pitchAngle = clampFloat(pitchAngle + stepPitch, PITCH_MIN, PITCH_MAX);
 
-  writeServoAngle(YAW_PIN, YAW_CHANNEL, yawAngle);
-  writeServoAngle(PITCH_PIN, PITCH_CHANNEL, pitchAngle);
+  writeServoAngle(yawServo, yawAngle);
+  writeServoAngle(pitchServo, pitchAngle);
 }
 
 void resetErrorHistory() {
@@ -149,8 +130,8 @@ void resetErrorHistory() {
 void centerServos(float yawOffset = 0.0f, float pitchOffset = 0.0f) {
   yawAngle   = clampFloat(90.0f + yawOffset, YAW_MIN, YAW_MAX);
   pitchAngle = clampFloat(90.0f + pitchOffset, PITCH_MIN, PITCH_MAX);
-  writeServoAngle(YAW_PIN, YAW_CHANNEL, yawAngle);
-  writeServoAngle(PITCH_PIN, PITCH_CHANNEL, pitchAngle);
+  writeServoAngle(yawServo, yawAngle);
+  writeServoAngle(pitchServo, pitchAngle);
 }
 
 void updateSearchSweep() {
@@ -179,8 +160,8 @@ void updateSearchSweep() {
     searchPitchDir = 1;
   }
 
-  writeServoAngle(YAW_PIN, YAW_CHANNEL, yawAngle);
-  writeServoAngle(PITCH_PIN, PITCH_CHANNEL, pitchAngle);
+  writeServoAngle(yawServo, yawAngle);
+  writeServoAngle(pitchServo, pitchAngle);
 }
 
 void processLine(String line) {
@@ -258,8 +239,13 @@ void setup() {
   pinMode(LASER_PIN, OUTPUT);
   setLaser(false);
 
-  attachServoPin(YAW_PIN, YAW_CHANNEL);
-  attachServoPin(PITCH_PIN, PITCH_CHANNEL);
+  ESP32PWM::allocateTimer(0);
+  ESP32PWM::allocateTimer(1);
+
+  yawServo.setPeriodHertz(SERVO_FREQ_HZ);
+  pitchServo.setPeriodHertz(SERVO_FREQ_HZ);
+  yawServo.attach(YAW_PIN, SERVO_MIN_US, SERVO_MAX_US);
+  pitchServo.attach(PITCH_PIN, SERVO_MIN_US, SERVO_MAX_US);
 
   centerServos();
 
